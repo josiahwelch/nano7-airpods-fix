@@ -1,5 +1,7 @@
-"""runs resident.hbapp on an emulated arm cpu with stock 1.1.2 bytes in place"""
-import struct
+"""runs a resident.hbapp on an emulated arm cpu with stock 1.1.2 bytes in place
+
+usage: test.py file.hbapp volume"""
+import struct, sys
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_INTR, UC_HOOK_CODE
 from unicorn.arm_const import *
 
@@ -15,7 +17,7 @@ REGS = [UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3]
 SAVED = [UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_R8,
          UC_ARM_REG_R9, UC_ARM_REG_R10, UC_ARM_REG_R11]
 
-slot = open("Library/resident.hbapp", "rb").read()
+slot = open(sys.argv[1], "rb").read()
 h = 0x811C9DC5
 for b in slot[:-4]: h = (h ^ b) * 0x01000193 & 0xFFFFFFFF
 assert h == struct.unpack("<I", slot[-4:])[0], "checksum"
@@ -116,7 +118,7 @@ for base in (0x09A00000, 0x08C41230):
     def receive(p, channel=0x304):
         n.cmds.clear(); n.m.mem_write(SCRATCH + 0x400, p); n.call(RX, channel, SCRATCH + 0x400, len(p))
         return n.cmds
-    want = [(peer, bytes([0, 9, 0, 0]), bytes([0, 0x19, 0x58, 0x50, 0, 0, 1, 127]))]
+    want = [(peer, bytes([0, 9, 0, 0]), bytes([0, 0x19, 0x58, 0x50, 0, 0, 1, int(sys.argv[2])]))]
     assert receive(events + b"\x0d\x02") == want
     assert not receive(events + b"\x03\x02")           # no remote volume
     assert not receive(events + b"\x0d\x02", 0x999)    # not an open channel

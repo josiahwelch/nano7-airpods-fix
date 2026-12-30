@@ -35,7 +35,7 @@
 #define CHAN_SIZE  0x88u
 
 #ifndef START_VOLUME
-#define START_VOLUME 127u /* 0-127, so 100%. the ipod's own volume still applies on top */
+#define START_VOLUME 95u /* 0-127, so 75%. the ipod's own volume still applies on top */
 #endif
 
 static const uint8_t rtp_stock[28] = {

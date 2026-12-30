@@ -16,7 +16,7 @@ check yours in settings > general > about. if you try other AirPods, open an iss
 
 ## before you start
 
-- **turn the ipod's volume way down before you connect.** this sets your headphones to 100% every time they connect, so the ipod's volume is the only thing between you and full blast. it does this to any headphones that let the ipod control their volume, not only AirPods
+- **turn the ipod's volume way down before you connect.** this sets your headphones' volume every time they connect, and with the loud version the ipod's volume is the only thing between you and full blast. it does this to any headphones that let the ipod control their volume, not only AirPods
 - this puts modded firmware on your ipod. it worked on mine, but flashing can always go wrong and thats on you
 - back up your music first
 - dont unplug it while its updating
@@ -27,7 +27,15 @@ check yours in settings > general > about. if you try other AirPods, open an iss
 2. plug in the ipod and open it in Finder (mac), or iTunes / Apple Devices (windows)
 3. hold **option** (mac) or **shift** (windows), click **Check for Update**, and pick the file. dont click Restore, that erases it
 4. let it finish and reboot
-5. download [resident.hbapp](Library/resident.hbapp) from this repo
+5. pick how loud you want it and download that one. get normal if youre not sure
+
+   | version | headphones get set to |
+   |---|---|
+   | [quiet](https://github.com/josiahwelch/nano7-airpods-fix/raw/main/quiet/resident.hbapp) | 50% |
+   | [normal](https://github.com/josiahwelch/nano7-airpods-fix/raw/main/normal/resident.hbapp) | 75% |
+   | [loud](https://github.com/josiahwelch/nano7-airpods-fix/raw/main/loud/resident.hbapp) | 100% |
+
+   theyre all named `resident.hbapp`, and it has to stay that way or the ipod wont load it. the ipod's own volume still works on top of whichever one you pick
 6. open the ipod's disk, make a folder called `Library` at the top level if there isnt one, and put `resident.hbapp` in it. you should end up with `Library/resident.hbapp`. if the disk doesnt show up, turn on disk use for the ipod in Finder or iTunes
 7. eject it, unplug it, then hold **sleep + home** till the apple logo
 
@@ -53,6 +61,10 @@ already use NanoApps? this replaces its `resident.hbapp`, so their apps stop wor
 - turn bluetooth off and back on, on the ipod
 - check the file is at `Library/resident.hbapp` and not `resident.hbapp.txt` or something
 
+## too loud or too quiet?
+
+download a different version, replace `Library/resident.hbapp` on the ipod with it, and restart.
+
 ## undo it
 
 - **just the fix:** delete `Library/resident.hbapp` and restart
@@ -68,7 +80,7 @@ if the ipod wont start right, hold sleep + home to restart it, plug it in, and d
 
 the first two were measured by recording bluetooth traffic and playing test tones from a linux laptop.
 
-want it lower than 100%? change `START_VOLUME` in `src/airpods_fix.c` and build it. 0 is silent, 127 is 100%.
+want a different level than the three up top? change the numbers in the `Makefile` and build it. 0 is silent, 127 is 100%.
 
 nothing gets written to the firmware by this file. it patches memory at boot, and only if the original bytes are what it expects.
 
@@ -81,7 +93,7 @@ pip install -r requirements.txt
 make test
 ```
 
-that builds `Library/resident.hbapp` and runs it on an emulated cpu with the stock code bytes in place. on a mac you probably need `make test CLANG=$(brew --prefix llvm)/bin/clang` and `brew install llvm lld`, since apple's clang isnt the one i tested with.
+that builds all three versions and runs them on an emulated cpu with the stock code bytes in place. on a mac you probably need `make test CLANG=$(brew --prefix llvm)/bin/clang` and `brew install llvm lld`, since apple's clang isnt the one i tested with.
 
 ## credits
 
