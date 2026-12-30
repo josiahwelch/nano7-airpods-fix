@@ -116,7 +116,7 @@ for base in (0x09A00000, 0x08C41230):
     def receive(p, channel=0x304):
         n.cmds.clear(); n.m.mem_write(SCRATCH + 0x400, p); n.call(RX, channel, SCRATCH + 0x400, len(p))
         return n.cmds
-    want = [(peer, bytes([0, 9, 0, 0]), bytes([0, 0x19, 0x58, 0x50, 0, 0, 1, 51]))]
+    want = [(peer, bytes([0, 9, 0, 0]), bytes([0, 0x19, 0x58, 0x50, 0, 0, 1, 127]))]
     assert receive(events + b"\x0d\x02") == want
     assert not receive(events + b"\x03\x02")           # no remote volume
     assert not receive(events + b"\x0d\x02", 0x999)    # not an open channel

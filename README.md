@@ -16,6 +16,7 @@ check yours in settings > general > about. if you try other AirPods, open an iss
 
 ## before you start
 
+- **turn the ipod's volume way down before you connect.** this sets your headphones to 100% every time they connect, so the ipod's volume is the only thing between you and full blast. it does this to any headphones that let the ipod control their volume, not only AirPods
 - this puts modded firmware on your ipod. it worked on mine, but flashing can always go wrong and thats on you
 - back up your music first
 - dont unplug it while its updating
@@ -44,7 +45,7 @@ already use NanoApps? this replaces its `resident.hbapp`, so their apps stop wor
 2. forget the AirPods in settings > bluetooth if theyre already there. they can remember the old id
 3. turn bluetooth off on your phone and computer so they dont grab the AirPods
 4. AirPods in the case, lid open, double tap the front till it flashes white
-5. pair them on the ipod and play something. start with the ipod's volume low
+5. turn the ipod's volume way down, then pair them and play something. turn it up slow
 
 ## still no sound?
 
@@ -63,11 +64,11 @@ if the ipod wont start right, hold sleep + home to restart it, plug it in, and d
 
 1. **timestamps.** every bluetooth audio packet says when it should play, counted in samples. the nano counts in milliseconds, so it goes up 14 per packet when it should go up 640. AirPods stop the stream after about 3 seconds
 2. **the id.** the nano says its an apple usb device (`05AC:1266`). with that id the AirPods cut out after about a second, even with good timestamps. with a normal linux id (`1D6B:0246`) they play fine. my guess is they expect something from apple devices that the nano doesnt do
-3. **volume.** with 1 and 2 fixed it was still silent. setting the AirPods to 40% when they connect is what got sound out. i think they were sitting at 0%, but i havent proven that part
+3. **volume.** with 1 and 2 fixed it was still silent. setting the AirPods' volume when they connect is what got sound out. i think they were sitting at 0%, but i havent proven that part
 
 the first two were measured by recording bluetooth traffic and playing test tones from a linux laptop.
 
-the volume thing happens every time you connect, on any headphones that let the ipod control their volume. change `START_VOLUME` in `src/airpods_fix.c` if you want a different level.
+want it lower than 100%? change `START_VOLUME` in `src/airpods_fix.c` and build it. 0 is silent, 127 is 100%.
 
 nothing gets written to the firmware by this file. it patches memory at boot, and only if the original bytes are what it expects.
 
