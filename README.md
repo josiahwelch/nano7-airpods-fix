@@ -16,7 +16,7 @@ check yours in settings > general > about. if you try other AirPods, open an iss
 
 ## before you start
 
-- **turn the ipod's volume way down before you connect.** this sets your headphones' volume every time they connect, and with the loud and curved versions the ipod's volume is the only thing between you and full blast. it does this to any headphones that let the ipod control their volume, not only AirPods
+- **turn the ipod's volume way down before you connect.** this sets your headphones' volume for you, and with the curved and loud versions the ipod's volume is the only thing between you and full blast. it does this to any headphones that let the ipod control their volume, not only AirPods
 - this puts modded firmware on your ipod. it worked on mine, but flashing can always go wrong and thats on you
 - back up your music first
 - dont unplug it while its updating
@@ -27,18 +27,17 @@ check yours in settings > general > about. if you try other AirPods, open an iss
 2. plug in the ipod and open it in Finder (mac), or iTunes / Apple Devices (windows)
 3. hold **option** (mac) or **shift** (windows), click **Check for Update**, and pick the file. dont click Restore, that erases it
 4. let it finish and reboot
-5. pick how loud you want it and download that one. get normal if youre not sure
+5. download **[curved](https://github.com/josiahwelch/nano7-airpods-fix/raw/main/curved/resident.hbapp)**. thats the one i recommend. your headphones follow the ipod's volume, from 20% at the bottom to 100% at the top, with small steps when its quiet and bigger ones when its loud. if you spam the volume buttons it can take about half a second to catch up
+
+   dont want the curve? these are the linear ones. they set your headphones to one level when you connect and leave them there:
 
    | version | headphones get set to |
    |---|---|
    | [quiet](https://github.com/josiahwelch/nano7-airpods-fix/raw/main/quiet/resident.hbapp) | 50% |
    | [normal](https://github.com/josiahwelch/nano7-airpods-fix/raw/main/normal/resident.hbapp) | 75% |
    | [loud](https://github.com/josiahwelch/nano7-airpods-fix/raw/main/loud/resident.hbapp) | 100% |
-   | [curved](https://github.com/josiahwelch/nano7-airpods-fix/raw/main/curved/resident.hbapp) | follows the ipod's volume, 20% at the bottom to 100% at the top |
 
    theyre all named `resident.hbapp`, and it has to stay that way or the ipod wont load it. the ipod's own volume still works on top of whichever one you pick
-
-   curved means small steps when its quiet and bigger ones when its loud. if you spam the volume buttons it can take about half a second to catch up
 6. open the ipod's disk, make a folder called `Library` at the top level if there isnt one, and put `resident.hbapp` in it. you should end up with `Library/resident.hbapp`. if the disk doesnt show up, turn on disk use for the ipod in Finder or iTunes
 7. eject it, unplug it, then hold **sleep + home** till the apple logo
 
