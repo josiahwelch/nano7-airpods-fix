@@ -16,7 +16,7 @@ check yours in settings > general > about. if you try other AirPods, open an iss
 
 ## before you start
 
-- **turn the ipod's volume way down before you connect.** this sets your headphones' volume every time they connect, and with the loud version the ipod's volume is the only thing between you and full blast. it does this to any headphones that let the ipod control their volume, not only AirPods
+- **turn the ipod's volume way down before you connect.** this sets your headphones' volume every time they connect, and with the loud and curved versions the ipod's volume is the only thing between you and full blast. it does this to any headphones that let the ipod control their volume, not only AirPods
 - this puts modded firmware on your ipod. it worked on mine, but flashing can always go wrong and thats on you
 - back up your music first
 - dont unplug it while its updating
@@ -34,8 +34,11 @@ check yours in settings > general > about. if you try other AirPods, open an iss
    | [quiet](https://github.com/josiahwelch/nano7-airpods-fix/raw/main/quiet/resident.hbapp) | 50% |
    | [normal](https://github.com/josiahwelch/nano7-airpods-fix/raw/main/normal/resident.hbapp) | 75% |
    | [loud](https://github.com/josiahwelch/nano7-airpods-fix/raw/main/loud/resident.hbapp) | 100% |
+   | [curved](https://github.com/josiahwelch/nano7-airpods-fix/raw/main/curved/resident.hbapp) | follows the ipod's volume, 20% at the bottom to 100% at the top |
 
    theyre all named `resident.hbapp`, and it has to stay that way or the ipod wont load it. the ipod's own volume still works on top of whichever one you pick
+
+   curved means small steps when its quiet and bigger ones when its loud. if you spam the volume buttons it can take about half a second to catch up
 6. open the ipod's disk, make a folder called `Library` at the top level if there isnt one, and put `resident.hbapp` in it. you should end up with `Library/resident.hbapp`. if the disk doesnt show up, turn on disk use for the ipod in Finder or iTunes
 7. eject it, unplug it, then hold **sleep + home** till the apple logo
 
@@ -80,7 +83,7 @@ if the ipod wont start right, hold sleep + home to restart it, plug it in, and d
 
 the first two were measured by recording bluetooth traffic and playing test tones from a linux laptop.
 
-want a different level than the three up top? change the numbers in the `Makefile` and build it. 0 is silent, 127 is 100%.
+want a different level than the ones up top? change the numbers in the `Makefile` and build it. 0 is silent, 127 is 100%. for a different curve, change the `curve` table in `src/airpods_fix.c`. `make test` checks for the stock curve, so change it in `tools/test.py` too.
 
 nothing gets written to the firmware by this file. it patches memory at boot, and only if the original bytes are what it expects.
 
@@ -93,7 +96,7 @@ pip install -r requirements.txt
 make test
 ```
 
-that builds all three versions and runs them on an emulated cpu with the stock code bytes in place. on a mac you probably need `make test CLANG=$(brew --prefix llvm)/bin/clang` and `brew install llvm lld`, since apple's clang isnt the one i tested with.
+that builds all four versions and runs them on an emulated cpu with the stock code bytes in place. on a mac you probably need `make test CLANG=$(brew --prefix llvm)/bin/clang` and `brew install llvm lld`, since apple's clang isnt the one i tested with.
 
 ## credits
 

@@ -1,6 +1,6 @@
 """runs a resident.hbapp on an emulated arm cpu with stock 1.1.2 bytes in place
 
-usage: test.py file.hbapp volume"""
+usage: test.py file.hbapp volume, or "curve" for the curved one"""
 import struct, sys
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_INTR, UC_HOOK_CODE
 from unicorn.arm_const import *
@@ -28,15 +28,24 @@ _, entry, image, span, count, align = struct.unpack_from("<6I", hrl)
 assert len(hrl) == 24 + image + 4 * count
 assert version
 
+CURVED = sys.argv[2] == "curve"
+VOL, POST, MANAGER, VTABLE, MAX_FN = 0x081E47A8, 0x084173DC, 0x08812CE0, 0x087A04B0, 0x08200000
+MAXIMUM = 1000
+
 class Nano:
     def __init__(self, base, rtp=RTP_STOCK, di=DI_STOCK, rx=RX_STOCK, cmd=CMD_STOCK):
-        self.base, self.irq, self.hits, self.cmds = base, [], [], []
+        self.base, self.irq, self.hits, self.cmds, self.posts = base, [], [], [], []
         m = self.m = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
         m.mem_map(0x08000000, 0x02000000)
         m.reg_write(UC_ARM_REG_C1_C0_2, m.reg_read(UC_ARM_REG_C1_C0_2) | (0xF << 20))
         m.reg_write(UC_ARM_REG_FPEXC, 0x40000000)
         m.mem_write(RTP, rtp); m.mem_write(DI, di)
         m.mem_write(DI + 8, bytes.fromhex("bde8f08f"))  # pop {r4-fp,pc}, stands in for the rest
+        # set(manager, route, volume): just stores the volume, like the real one ends up doing
+        m.mem_write(VOL, bytes.fromhex("2de9f047044600200229" "e266" "bde8f087"))
+        m.mem_write(POST, bytes.fromhex("1346002203f0eabe"))
+        m.mem_write(MANAGER, struct.pack("<I", SCRATCH + 0xC00)); m.mem_write(SCRATCH + 0xC00, struct.pack("<I", VTABLE))
+        m.mem_write(VTABLE + 0x84, struct.pack("<I", MAX_FN | 1))
         m.mem_write(RX, rx + bytes.fromhex("38bd")); m.mem_write(CMD, cmd)
         for k, a in SLOTS.items(): m.mem_write(a, struct.pack("<I", STOCK[k]))
         img = bytearray(span); img[:image] = hrl[24:24 + image]
@@ -51,6 +60,9 @@ class Nano:
         if sel == 1: assert m.reg_read(UC_ARM_REG_R0) == 0x1234; self.irq.append("on")
         for r in (UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3): m.reg_write(r, 0xDEAD)
     def code(self, m, a, *_):
+        if a in (POST, MAX_FN):
+            if a == POST: self.posts.append(m.reg_read(UC_ARM_REG_R0))
+            m.reg_write(UC_ARM_REG_R0, 0 if a == POST else MAXIMUM); m.reg_write(UC_ARM_REG_PC, m.reg_read(UC_ARM_REG_LR))
         if a == CMD:
             peer, cmd = m.reg_read(UC_ARM_REG_R0), bytes(m.mem_read(m.reg_read(UC_ARM_REG_R2), 12))
             body, size = struct.unpack("<IH", cmd[4:10])
@@ -83,7 +95,7 @@ def record(*v): return struct.pack("<4HI2H", *v[:3], 0, 1, v[3], 0)
 
 for base in (0x09A00000, 0x08C41230):
     n = Nano(base).boot()
-    assert n.irq == ["off", "on"] * 3
+    assert n.irq == ["off", "on"] * (4 if CURVED else 3)
     for k, a in SLOTS.items():
         assert n.word(a) & 1 and base <= n.word(a) - 1 < base + image, k
     print(f"base {base:#x}: loader checks pass")
@@ -118,12 +130,32 @@ for base in (0x09A00000, 0x08C41230):
     def receive(p, channel=0x304):
         n.cmds.clear(); n.m.mem_write(SCRATCH + 0x400, p); n.call(RX, channel, SCRATCH + 0x400, len(p))
         return n.cmds
-    want = [(peer, bytes([0, 9, 0, 0]), bytes([0, 0x19, 0x58, 0x50, 0, 0, 1, int(sys.argv[2])]))]
+    def command(v): return [(peer, bytes([0, 9, 0, 0]), bytes([0, 0x19, 0x58, 0x50, 0, 0, 1, v]))]
+    def set_volume(v, route=5): n.call(VOL, SCRATCH + 0xC00, route, v, 0)
+    if CURVED:
+        set_volume(500); assert not n.posts                # nothing connected yet
+    want = command(57 if CURVED else int(sys.argv[2]))
     assert receive(events + b"\x0d\x02") == want
     assert not receive(events + b"\x03\x02")           # no remote volume
     assert not receive(events + b"\x0d\x02", 0x999)    # not an open channel
     assert not receive(events[:9])                     # cut off
     print("  volume set once, only on headphones that have it")
+    if CURVED:
+        got = []
+        for v in range(0, MAXIMUM + 1, 50):
+            n.cmds.clear(); n.posts.clear()
+            set_volume(v); set_volume(v)
+            assert len(n.posts) == 1 and n.word(SCRATCH + 0xC6C) == v   # two quick clicks, one message
+            n.call(n.posts[0] & ~1, 0)
+            got.append(n.cmds[0][2][7]); assert n.cmds == command(got[-1])
+            assert abs(got[-1] - 127 * 0.2 * 5 ** (v / MAXIMUM)) < 1.6, (v, got[-1])
+        assert got == sorted(set(got)) and got[-1] == 127
+        n.cmds.clear(); n.posts.clear()
+        set_volume(MAXIMUM); n.call(n.posts[0] & ~1, 0); assert not n.cmds   # same volume, no repeat
+        n.posts.clear(); set_volume(300, route=1); assert not n.posts        # wired headphones left alone
+        n.m.mem_write(SCRATCH + 0x900, b"\0"); set_volume(400); n.call(n.posts[0] & ~1, 0); assert not n.cmds
+        n.posts.clear(); set_volume(500); assert not n.posts                 # disconnected, so it stops
+        print("  curve:", " ".join(f"{g * 100 // 127}%" for g in got[::2]))
 
 bad = Nano(0x09A00000, rtp=b"\xAA" * 28, di=b"\xBB" * 8, rx=b"\xCC" * 8).boot()
 assert bytes(bad.m.mem_read(RX, 8)) == b"\xCC" * 8

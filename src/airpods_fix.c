@@ -3,7 +3,8 @@
  *
  *  1. rtp timestamps count samples (+128 per sbc frame), not milliseconds
  *  2. the bluetooth device id stops saying "apple usb device". airpods go quiet on that id
- *  3. headphones with remote volume get set to START_VOLUME when they connect
+ *  3. headphones with remote volume get set to START_VOLUME when they connect.
+ *     built with CURVE, they follow the ipod's volume instead
  *
  * loaded once per boot from /Library/resident.hbapp by the NanoApps firmware.
  * each patch only happens if the stock bytes match, and it's all gone after a reboot.
@@ -153,12 +154,99 @@ static int has_volume(const uint8_t *p, uint32_t n)
     return 0;
 }
 
+#ifdef CURVE
+__attribute__((always_inline))
+static inline int send_volume(uint32_t channel, uint8_t volume)
+{
+    uint8_t peer[6];
+    if (!find_peer(channel, peer)) return 0;
+    uint8_t body[8], label = 0xff;
+    volatile uint8_t *b = body; /* bluetooth sig id, SetAbsoluteVolume, 1 byte */
+    b[0] = 0; b[1] = 0x19; b[2] = 0x58; b[3] = 0x50;
+    b[4] = 0; b[5] = 0; b[6] = 1; b[7] = volume;
+    cmd_t cmd = { 0, 9, 0, 0, body, sizeof body };
+    ((cmd_fn)(CMD_ADDR | 1u))(peer, &label, &cmd);
+    return 1;
+}
+
+/* curved version: the headphones' volume follows the ipod's volume, 20% * 5^x.
+ * small steps at the bottom, big ones at the top. the ipod's own number isn't touched */
+#define VOL_ADDR    0x081e47a8u /* volume manager set(manager, route, volume, ...) */
+#define VOL_MANAGER 0x08812ce0u /* pointer to it */
+#define VOL_VTABLE  0x087a04b0u
+#define VOL_NOW     0x6cu
+#define VOL_MAX     0x84u       /* vtable slot */
+#define ROUTE_BT    5u
+#define POST_ADDR   0x084173dcu /* run a function on the bluetooth task */
+
+static const uint8_t vol_stock[8]  = { 0x2d,0xe9,0xf0,0x47, 0x04,0x46,0x00,0x20 };
+static const uint8_t post_stock[8] = { 0x13,0x46,0x00,0x22, 0x03,0xf0,0xea,0xbe };
+static const uint8_t curve[17] = {
+    25, 28, 31, 34, 38, 42, 46, 51, 57, 63, 69, 77, 85, 94, 104, 115, 127
+};
+
+typedef int (*vol_fn)(void *, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+typedef uint32_t (*post_fn)(void (*)(void *), void *, void *);
+
+static uint32_t vol_original[4];
+static volatile uint32_t vol_channel, vol_pending, vol_sent;
+
+static uint8_t curved_volume(void)
+{
+    uint32_t m = *(volatile uint32_t *)VOL_MANAGER;
+    if (!in_ram(m, VOL_NOW + 4u) || (m & 3u) || *(volatile uint32_t *)m != VOL_VTABLE)
+        return START_VOLUME;
+    uint32_t max = ((uint32_t (*)(void *))*(volatile uint32_t *)(VOL_VTABLE + VOL_MAX))((void *)m);
+    uint32_t now = *(volatile uint32_t *)(m + VOL_NOW);
+    if (!max || max > 0x10000u) return START_VOLUME;
+    if (now >= max) return curve[16];
+    uint32_t x = 0; /* now * 256 / max, this cpu has no divide */
+    for (int i = 0; i < 8; i++) {
+        now <<= 1;
+        x <<= 1;
+        if (now >= max) { now -= max; x |= 1u; }
+    }
+    uint32_t a = curve[x >> 4], b = curve[(x >> 4) + 1u];
+    return (uint8_t)(a + (((b - a) * (x & 15u) + 8u) >> 4));
+}
+
+static void follow_volume(void *unused)
+{
+    (void)unused;
+    __atomic_store_n(&vol_pending, 0u, __ATOMIC_SEQ_CST); /* clicks from here on post again */
+    uint32_t channel = vol_channel, volume = curved_volume();
+    if (!channel || vol_sent == volume) return;
+    if (send_volume(channel, (uint8_t)volume)) vol_sent = volume;
+    else vol_channel = 0; /* they left */
+}
+
+__attribute__((used, noinline))
+static int vol_hook(void *manager, uint32_t route, uint32_t volume, uint32_t a, uint32_t b, uint32_t c)
+{
+    int result = ((vol_fn)((uint32_t)vol_original | 1u))(manager, route, volume, a, b, c);
+    if (route == ROUTE_BT && vol_channel &&
+        !__atomic_exchange_n(&vol_pending, 1u, __ATOMIC_SEQ_CST) &&
+        ((post_fn)(POST_ADDR | 1u))(follow_volume, 0, 0))
+        __atomic_store_n(&vol_pending, 0u, __ATOMIC_SEQ_CST);
+    return result;
+}
+#endif
+
 /* that list shows up once per connection, so the volume gets set once per connection */
 __attribute__((used, noinline))
 static uint32_t rx_hook(uint32_t channel, const uint8_t *p, uint32_t n)
 {
     int set = has_volume(p, n);
     uint32_t result = ((rx_fn)((uint32_t)rx_original | 1u))(channel, p, n);
+#ifdef CURVE
+    if (set) {
+        uint32_t volume = curved_volume();
+        if (send_volume(channel, (uint8_t)volume)) {
+            vol_sent = volume;
+            vol_channel = channel;
+        }
+    }
+#else
     uint8_t peer[6];
     if (set && find_peer(channel, peer)) {
         uint8_t body[8], label = 0xff;
@@ -168,6 +256,7 @@ static uint32_t rx_hook(uint32_t channel, const uint8_t *p, uint32_t n)
         cmd_t cmd = { 0, 9, 0, 0, body, sizeof body };
         ((cmd_fn)(CMD_ADDR | 1u))(peer, &label, &cmd);
     }
+#endif
     return result;
 }
 
@@ -226,6 +315,10 @@ void payload_entry(void *base, uint32_t span, uint32_t version)
     fix_timestamps();
     if (same(CMD_ADDR, cmd_stock, sizeof cmd_stock))
         hook(RX_ADDR, rx_stock, rx_original, (uint32_t)&rx_hook);
+#ifdef CURVE
+    if (same(CMD_ADDR, cmd_stock, sizeof cmd_stock) && same(POST_ADDR, post_stock, sizeof post_stock))
+        hook(VOL_ADDR, vol_stock, vol_original, (uint32_t)&vol_hook);
+#endif
     set_slot(RAW_SLOT, (uint32_t)&raw_hook);
     set_slot(TEMPLATE_SLOT, (uint32_t)&template_hook);
     set_slot(ACTION_SLOT, (uint32_t)&action_hook);
